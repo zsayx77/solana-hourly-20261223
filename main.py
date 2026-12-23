@@ -127,7 +127,6 @@ def on_batch(state, batch):
             orders = [{"side": "sell", "symbol": symbol, "qty": held.qty,
                        "max_slippage_bps": SLIPPAGE_BPS}]
             probe_open = False
-next_rotate = None  # scored-batch index of the next rotation
         elif not probe_open and state.cash > PROBE_QUOTE:
             orders = [{"side": "buy", "symbol": symbol,
                        "notional_quote_units": PROBE_QUOTE,
