@@ -37,6 +37,7 @@ entry_px = {}     # symbol -> average entry close (raw units) for stop check
 scored = 0        # scored batches answered so far
 orders_sent = 0
 probe_open = False
+next_rotate = None  # scored-batch index of the next rotation
 
 
 def momentum(symbol, lookback):
@@ -48,13 +49,18 @@ def momentum(symbol, lookback):
 
 
 def desired_targets(state):
+    global next_rotate
     symbols = sorted(state.symbols)
-    if scored == 0 and max((len(history.get(s, [])) for s in symbols), default=0) < MIN_HISTORY:
-        return {s: BASKET_W for s in BASKET if s in state.symbols}
-    if scored < 12 and max((len(history.get(s, [])) for s in symbols), default=0) < MIN_HISTORY:
-        return None  # let the basket ride while history builds
-    if (scored - 12) % ROTATE_EVERY != 0 and scored >= 12:
-        return None
+    have_history = max((len(history.get(s, [])) for s in symbols), default=0) >= MIN_HISTORY
+    if next_rotate is None:
+        # Warm-up history present: rotate at once.  Otherwise open the
+        # defensive basket now and first rotate once 12 bars are in.
+        next_rotate = 0 if have_history else 12
+        if not have_history:
+            return {s: BASKET_W for s in BASKET if s in state.symbols}
+    if scored < next_rotate:
+        return None  # hold between rotations; churn only donates fees
+    next_rotate = scored + ROTATE_EVERY
     breadth = sum(1 for s in symbols if momentum(s, 12) > 0)
     gate = 0.002 if breadth >= 5 else 0.008 if breadth >= 3 else 0.015
     ranked = sorted(symbols, key=lambda s: (-(0.5 * momentum(s, 6) + 0.5 * momentum(s, 12)), s))
@@ -121,6 +127,7 @@ def on_batch(state, batch):
             orders = [{"side": "sell", "symbol": symbol, "qty": held.qty,
                        "max_slippage_bps": SLIPPAGE_BPS}]
             probe_open = False
+next_rotate = None  # scored-batch index of the next rotation
         elif not probe_open and state.cash > PROBE_QUOTE:
             orders = [{"side": "buy", "symbol": symbol,
                        "notional_quote_units": PROBE_QUOTE,
